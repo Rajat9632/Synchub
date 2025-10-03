@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SyncHub Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <aside class="sidebar">
+            <header class="sidebar-header">
+                <h1>🚀 SyncHub</h1>
+                <p class="subtitle">Connect your tools in minutes</p>
+            </header>
+            <nav class="connections">
+                <h2>Connections</h2>
+                <ul>
+                    <li class="connection">
+                        <img src="https://cdn.svgporn.com/logos/shopify.svg" alt="Shopify Logo">
+                        <div class="connection-form">
+                            <h3>Connect Shopify Store</h3>
+                            <form id="shopifyForm">
+                                <input type="text" id="shopInput" name="shop" 
+                                       placeholder="your-store.myshopify.com" 
+                                       required 
+                                       pattern="[a-zA-Z0-9\-]+\.myshopify\.com"
+                                       title="Please enter a valid Shopify domain (e.g., your-store.myshopify.com)">
+                                <button type="submit" id="connectBtn">
+                                    <span id="btnText">Connect Shopify</span>
+                                    <span id="btnSpinner" class="spinner" style="display: none;">⏳</span>
+                                </button>
+                            </form>
+                            <div id="connectionStatus" class="status-message"></div>
+                        </div>
+                    </li>
+                    <li class="connection">
+                        <img src="https://cdn.svgporn.com/logos/google-sheets.svg" alt="Google Sheets Logo">
+                        <span>Google Sheets</span>
+                        <span class="status connected">Connected</span>
+                    </li>
+                </ul>
+            </nav>
+        </aside>
+
+        <main class="main-content">
+            <header class="main-header">
+                <h2>Live Event Log</h2>
+                <p>Real-time notifications from your connected services will appear here.</p>
+                <div id="connectionInfo" class="connection-info" style="display: none;">
+                    ✅ Connected to: <span id="connectedShop"></span>
+                </div>
+            </header>
+            <div class="log-panel" id="logPanel">
+                <p class="log-message info">Waiting for new events...</p>
+            </div>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
