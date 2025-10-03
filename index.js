@@ -7,11 +7,7 @@ require('dotenv').config();
 const { addRowToSheet } = require('./sheetsService.js');
 
 const app = express();
-const PORT = process.env.PORT || 8080;
-
-app.listen(process.env.PORT || 8080, '0.0.0.0', () => {
-  console.log(`Server started on port ${process.env.PORT || 8080}`);
-});
+const PORT = process.env.PORT || 3000; // Changed from 8080 to 3000
 
 // Middleware
 app.use(cookieParser());
@@ -29,6 +25,7 @@ app.use(express.static('public'));
 // Store active sessions (in production, use a database)
 const activeSessions = new Map();
 const eventLogs = [];
+
 // ------------------------------------------------------------------
 // 1. REAL OAUTH FLOW - WITH CORRECT SCOPES
 // ------------------------------------------------------------------
@@ -65,6 +62,7 @@ app.get('/auth/shopify', (req, res) => {
         res.status(500).send(`OAuth failed: ${error.message}`);
     }
 });
+
 // ------------------------------------------------------------------
 // 2. REAL OAUTH CALLBACK - WITH POLLING FALLBACK
 // ------------------------------------------------------------------
@@ -142,6 +140,7 @@ app.get('/auth/shopify/callback', async (req, res) => {
         res.status(500).send(`Authentication failed: ${error.message}`);
     }
 });
+
 // ------------------------------------------------------------------
 // 3. EXCHANGE CODE FOR ACCESS TOKEN
 // ------------------------------------------------------------------
@@ -172,7 +171,7 @@ async function exchangeCodeForAccessToken(shop, code) {
     }
 }
 
-/// ------------------------------------------------------------------
+// ------------------------------------------------------------------
 // 4. REST API WEBHOOK REGISTRATION WITH CORRECT TOPIC
 // ------------------------------------------------------------------
 async function registerWebhook(shop, accessToken) {
@@ -304,51 +303,6 @@ app.post('/webhooks/orders/create', async (req, res) => {
     }
 });
 
-// ... keep your existing /logs, /api/connection-status, /health routes ...
-
-// Start server
-app.listen(PORT, () => {
-    console.log(`🚀 Server running on port ${PORT}`);
-    console.log(`📱 Open http://localhost:3000 in your browser`);
-    console.log(`🔗 REAL OAuth is now enabled - any store can connect!`);
-});
-
-// Add this route to check webhook status
-app.get('/debug/webhooks', async (req, res) => {
-    try {
-        const shop = req.query.shop;
-        if (!shop) {
-            return res.status(400).send('Shop parameter required');
-        }
-
-        const session = activeSessions.get(shop);
-        if (!session || !session.accessToken) {
-            return res.status(400).send('No active session found for this shop');
-        }
-
-        const response = await fetch(`https://${shop}/admin/api/2024-10/webhooks.json`, {
-            headers: {
-                'X-Shopify-Access-Token': session.accessToken
-            }
-        });
-
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        const data = await response.json();
-        
-        res.json({
-            shop: shop,
-            webhooks: data.webhooks,
-            webhookCount: data.webhooks ? data.webhooks.length : 0
-        });
-
-    } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
-});
-
 // ------------------------------------------------------------------
 // ORDER POLLING SYSTEM
 // ------------------------------------------------------------------
@@ -446,3 +400,104 @@ async function pollOrders(shop, accessToken, processedOrders) {
         console.error(`❌ Order polling error for ${shop}:`, error.message);
     }
 }
+
+// ------------------------------------------------------------------
+// ADDITIONAL ROUTES
+// ------------------------------------------------------------------
+
+// Logs endpoint
+app.get('/logs', (req, res) => {
+    res.json({
+        logs: eventLogs,
+        activeSessions: Array.from(activeSessions.keys()),
+        timestamp: new Date().toISOString()
+    });
+});
+
+// Health check
+app.get('/health', (req, res) => {
+    res.json({ 
+        status: 'OK', 
+        timestamp: new Date().toISOString(),
+        port: PORT,
+        environment: process.env.NODE_ENV || 'development'
+    });
+});
+
+// Connection status
+app.get('/api/connection-status', (req, res) => {
+    const shop = req.query.shop;
+    if (!shop) {
+        return res.status(400).json({ error: 'Shop parameter required' });
+    }
+    
+    const session = activeSessions.get(shop);
+    res.json({
+        connected: !!session,
+        shop: shop,
+        connectedAt: session ? session.connectedAt : null,
+        method: session ? 'webhooks/polling' : 'not connected'
+    });
+});
+
+// Webhook debug endpoint
+app.get('/debug/webhooks', async (req, res) => {
+    try {
+        const shop = req.query.shop;
+        if (!shop) {
+            return res.status(400).send('Shop parameter required');
+        }
+
+        const session = activeSessions.get(shop);
+        if (!session || !session.accessToken) {
+            return res.status(400).send('No active session found for this shop');
+        }
+
+        const response = await fetch(`https://${shop}/admin/api/2024-10/webhooks.json`, {
+            headers: {
+                'X-Shopify-Access-Token': session.accessToken
+            }
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const data = await response.json();
+        
+        res.json({
+            shop: shop,
+            webhooks: data.webhooks,
+            webhookCount: data.webhooks ? data.webhooks.length : 0
+        });
+
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// ------------------------------------------------------------------
+// SINGLE SERVER START - NO DUPLICATES
+// ------------------------------------------------------------------
+
+// Only start the server once - this is the ONLY app.listen() call
+const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`🚀 Server running on port ${PORT}`);
+    console.log(`✅ Railway deployment ready`);
+    console.log(`🔗 OAuth enabled for any Shopify store`);
+});
+
+// Handle server errors gracefully
+server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+        console.log(`❌ Port ${PORT} is busy, trying port 0 (random available port)...`);
+        const newServer = app.listen(0, '0.0.0.0', () => {
+            console.log(`✅ Server started on random port: ${newServer.address().port}`);
+        });
+    } else {
+        console.error('❌ Server error:', err);
+    }
+});
+
+// Export app for testing
+module.exports = app;
